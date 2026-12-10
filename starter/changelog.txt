@@ -1,0 +1,24 @@
+Changelog - Dogwood Utility
+All notable changes to this plugin will be documented in this file.
+Every release needs an entry here that starts with its version in square brackets. The version must match the two places it is typed in dogwood-utility.php.
+
+
+[2.1.0] - (12/10/2026)
+Minor release. Editing Github repository to include changelog.txt and readme.md instructions.
+[2.0.0] - (12/10/2026)
+Major release. Each site's own code moves out of the plugin folder, so plugin updates never change it.
+Added
+Site folder wp-content/dogwood-custom, created the first time the plugin runs with starter files copied from the plugin's starter folder. Existing files in it are never overwritten.
+Safety net for site code: if a file in the site folder causes a PHP error, the site's custom code is switched off, admins see the file and line, and it is tried again once a file is saved.
+uninstall.php, which removes the plugin's one saved setting and leaves the site folder in place.
+changelog.txt.
+Changed
+PHP loads from wp-content/dogwood-custom/functions instead of the plugin's functions folder.
+CSS loads from wp-content/dogwood-custom/css/custom.css instead of the plugin's css folder.
+Removed
+functions and css folders inside the plugin. Sites with code in them must copy both folders into wp-content/dogwood-custom before updating from 1.0.0. See README.md.
+
+[1.0.0] - (12/09/2026)
+Added
+First version. Loads every .php file in the plugin's functions folder and enqueues css/custom.css when it is not empty.
+Update URI: false header, so WordPress never looks for updates to this plugin.

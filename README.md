@@ -142,6 +142,17 @@ GitHub. The update still replaces the whole plugin folder on the site, and a fil
 that is not in the update is removed with it. That is why the site's code lives in
 a different folder.
 
+## Releasing a new version of the plugin
+
+1. Make the change.
+2. In `dogwood-utility.php`, change the version in both places so they match:
+   the `Version:` line in the header at the top, and the
+   `DOGWOOD_UTILITY_VERSION` line a little further down.
+3. In `changelog.txt`, add a new entry at the top, above the last one, in the
+   same shape: `[2.0.1] - (MM/DD/YYYY)`, then what was Added, Changed, Fixed or
+   Removed.
+4. Commit and push.
+
 ## Copying, moving and backing up a site
 
 `wp-content/dogwood-custom/` is part of the site, like `uploads`. A full backup or
