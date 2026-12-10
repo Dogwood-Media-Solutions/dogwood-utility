@@ -60,24 +60,50 @@ A mistake in a site's PHP used to be able to take the whole site down. The plugi
 now catches it:
 
 - **A typo that stops the file from being read** (a missing semicolon or bracket):
-  the site stays up. The custom code is switched off.
-- **An error while the code runs** (a function declared twice, a call to a
+  the site stays up. The custom code is switched off straight away.
+- **An error while the files are loading** (a function declared twice, a call to a
   function that does not exist): the page that hit the error shows the WordPress
   "critical error" message once. The custom code is then switched off, and the
   next page loads.
+- **An error later on, on one page or one form:** that one request shows the
+  "critical error" message, and the custom code stays on for everyone else. It is
+  switched off only if the error repeats: 3 errors inside 10 minutes.
 
-Either way, administrators see a red notice in the dashboard naming the file, the
-line and the error. All of the site's PHP files are switched off, not only the
-broken one, until the problem is fixed.
+When the custom code is switched off, all of the site's PHP files are off, not
+only the broken one, until the problem is fixed. Two things tell you:
+
+- An email (see "Alert emails" below).
+- A red notice in the dashboard naming the file, the line and the error.
 
 **To switch it back on, fix the file and save it.** The plugin notices that a file
 in the folder changed and tries again on the next page load. If the error turns out
 to be something else, re-saving any file in the folder does the same.
 
 What this does not catch: custom code that calls WordPress or another plugin in a
-way that makes *their* code fail. WordPress recovery mode cannot switch off this
-folder either, so fix those over SFTP by putting an underscore in front of the
-file's name.
+way that makes *their* code fail after the files have loaded. WordPress recovery
+mode cannot switch off this folder either, so fix those over SFTP by putting an
+underscore in front of the file's name.
+
+Because the custom code can be switched off, never make it the only lock on
+something sensitive (hiding members-only content, blocking a login route). Use a
+plugin or a server rule for that.
+
+## Alert emails
+
+When the custom code is switched off, the plugin sends one email with the site,
+the file, the line and the error.
+
+- By default it goes to the site's admin email (Settings > General). On many
+  sites that is the client.
+- To send every site's alerts to one Dogwood inbox, open `dogwood-utility.php`,
+  find `DOGWOOD_UTILITY_ALERT_EMAIL` near the top, and put the address between
+  the empty quotes. It takes one address. This repository is public, so use a
+  shared inbox, not a personal address.
+- One site can use a different address with this line in its `wp-config.php`:
+  `define( 'DOGWOOD_UTILITY_ALERT_EMAIL', 'someone@example.com' );`
+
+The email is sent the way the site sends all its mail. If the site's mail is
+broken, the dashboard notice and the server error log still have the details.
 
 ## Installing on a new site
 
@@ -87,6 +113,11 @@ appears straight away.
 If the dashboard shows "the folder wp-content/dogwood-custom could not be
 created", the server does not let WordPress write there. Create the folder over
 SFTP and copy the contents of the plugin's `starter` folder into it.
+
+**Pantheon sites:** Pantheon locks code folders on Test and Live, so the plugin
+cannot create the folder there. Add `wp-content/dogwood-custom` (with the contents
+of `starter`) in the Dev environment, commit it, and deploy it like any other code.
+Later edits to the site's code go the same way.
 
 ## Updating a site from version 1.0.0
 
@@ -160,6 +191,22 @@ a full-site migration carries it. A tool that copies only plugins, themes and
 uploads leaves it behind: check that the folder arrived, or copy it over SFTP.
 
 Deleting the plugin from the Plugins screen leaves the folder where it is.
+
+## Security notes
+
+- **Every `.php` file in `wp-content/dogwood-custom/functions` runs on every page.**
+  That is the point of the folder, and it is also where someone with file access
+  would hide a backdoor. Official checksums do not cover it. Include the folder in
+  every site scan and plugin audit, and question any file nobody on the team wrote.
+- **Keep the `ABSPATH` check at the top of every file.** It stops the file from
+  doing anything when it is opened directly in a browser.
+- **The `.htaccess` file in the functions folder** blocks direct access as well, on
+  servers that read `.htaccess` (Apache and LiteSpeed). The plugin adds it when the
+  folder is created, and to an existing folder the next time an administrator
+  opens the dashboard. It never changes one that is already there. Nginx servers
+  ignore it, so the `ABSPATH` check is the protection that works everywhere.
+- **Function names:** start them with the client's short name, not `dogwood_`.
+  The theme and this plugin use `dogwood_`, and a matching name is an error.
 
 ## Never put these in the site folder or in this plugin
 

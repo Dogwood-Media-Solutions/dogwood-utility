@@ -4,7 +4,8 @@
  *
  * To use it as a starting point: copy it, give the copy a name that says what it
  * does without the underscore (for example "footer-year-shortcode.php"), and
- * replace the code below.
+ * replace the code below. Swap "acme" for the client's short name, and keep the
+ * ABSPATH check at the top.
  *
  * @package DogwoodUtility
  */
@@ -15,12 +16,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Adds a [dogwood_year] shortcode that prints the current year.
+ * Adds a [acme_year] shortcode that prints the current year.
  * Requested by: (name). Added: (date).
  *
  * @return string
  */
-function dogwood_example_year_shortcode() {
+function acme_year_shortcode() {
 	return esc_html( wp_date( 'Y' ) );
 }
-add_shortcode( 'dogwood_year', 'dogwood_example_year_shortcode' );
+add_shortcode( 'acme_year', 'acme_year_shortcode' );

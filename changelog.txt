@@ -2,7 +2,8 @@ Changelog - Dogwood Utility
 All notable changes to this plugin will be documented in this file.
 Every release needs an entry here that starts with its version in square brackets. The version must match the two places it is typed in dogwood-utility.php.
 
-
+[2.2.0] - (12/10/2026)
+Minor release. Adding additional security features to harden the plugin post initialization.
 [2.1.0] - (12/10/2026)
 Minor release. Editing Github repository to include changelog.txt and readme.md instructions.
 [2.0.0] - (12/10/2026)
