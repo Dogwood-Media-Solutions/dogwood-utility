@@ -3,7 +3,8 @@
  * Custom functions for this website.
  *
  * Add this site's PHP below. It runs exactly as it would in a theme's
- * functions.php, and it survives theme updates.
+ * functions.php. This file belongs to this site only: theme updates and
+ * Dogwood Utility updates never touch it.
  *
  * House rules:
  *  - Start every function name with dogwood_ or the client's short name, so it

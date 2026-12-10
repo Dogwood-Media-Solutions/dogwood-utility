@@ -1,25 +1,39 @@
 # Dogwood Utility
 
-The home for one website's custom code. Every Dogwood site gets its own copy.
+Loads one website's custom code. The plugin is the same on every Dogwood site and
+is updated from GitHub. The custom code is different on every site and is never
+updated from anywhere.
 
-The Dogwood theme is identical on every site and is replaced on every update, so
-nothing site-specific can live in it. It lives here instead.
+Those two things live in two different places:
+
+| What | Where | Changes when |
+|---|---|---|
+| The plugin (the same everywhere) | `wp-content/plugins/dogwood-utility/` | Dogwood pushes an update |
+| This site's code (this site only) | `wp-content/dogwood-custom/` | A developer edits it on this site |
+
+An update replaces the whole plugin folder. It never touches `dogwood-custom`,
+because that folder is not inside the plugin.
+
+**Never edit anything in the plugin folder on a site.** The next update erases it.
 
 ## Where things go
 
 | You want to add | Put it in |
 |---|---|
-| PHP for this site | `functions/custom-functions.php`, or a new `.php` file in `functions/` |
-| CSS for this site | `css/custom.css` |
+| PHP for this site | `wp-content/dogwood-custom/functions/custom-functions.php`, or a new `.php` file in that `functions` folder |
+| CSS for this site | `wp-content/dogwood-custom/css/custom.css` |
 
-That is the whole plugin. You should not need to touch `dogwood-utility.php`.
+The plugin creates `wp-content/dogwood-custom/` the first time it runs on a site,
+with an empty `custom-functions.php`, an empty `custom.css` and one example file.
+It never overwrites a file that is already there.
 
 ## Adding PHP
 
-1. Open `functions/custom-functions.php` and add your code below the marked line.
-   For anything longer than a few lines, add a new file in `functions/` instead,
-   named for what it does (`gravity-forms-tweaks.php`). Every `.php` file in that
-   folder loads automatically, in alphabetical order.
+1. Open `wp-content/dogwood-custom/functions/custom-functions.php` and add your
+   code below the marked line. For anything longer than a few lines, add a new
+   file in the same folder instead, named for what it does
+   (`gravity-forms-tweaks.php`). Every `.php` file in that folder loads
+   automatically, in alphabetical order.
 2. Start each new file the same way `custom-functions.php` starts: `<?php`, then
    the `ABSPATH` check.
 3. To switch a file off without deleting it, put an underscore at the front of
@@ -35,57 +49,108 @@ written for `functions.php` work unchanged. Two things to know:
 
 ## Adding CSS
 
-Put it in `css/custom.css`. The plugin loads that file on the front end straight
-after the theme's stylesheet, and skips it while it is empty. Browsers get the new
-version as soon as the file changes. Page caches (WP Rocket, LiteSpeed) still need
-their usual purge.
+Put it in `wp-content/dogwood-custom/css/custom.css`. The plugin loads that file
+on the front end straight after the theme's stylesheet, and skips it while it is
+empty. Browsers get the new version as soon as the file changes. Page caches
+(WP Rocket, LiteSpeed) still need their usual purge.
 
-## Installing on a site
+## If something breaks
 
-Plugins > Add New > Upload Plugin, choose `dogwood-utility.zip`, then Activate.
+A mistake in a site's PHP used to be able to take the whole site down. The plugin
+now catches it:
+
+- **A typo that stops the file from being read** (a missing semicolon or bracket):
+  the site stays up. The custom code is switched off.
+- **An error while the code runs** (a function declared twice, a call to a
+  function that does not exist): the page that hit the error shows the WordPress
+  "critical error" message once. The custom code is then switched off, and the
+  next page loads.
+
+Either way, administrators see a red notice in the dashboard naming the file, the
+line and the error. All of the site's PHP files are switched off, not only the
+broken one, until the problem is fixed.
+
+**To switch it back on, fix the file and save it.** The plugin notices that a file
+in the folder changed and tries again on the next page load. If the error turns out
+to be something else, re-saving any file in the folder does the same.
+
+What this does not catch: custom code that calls WordPress or another plugin in a
+way that makes *their* code fail. WordPress recovery mode cannot switch off this
+folder either, so fix those over SFTP by putting an underscore in front of the
+file's name.
+
+## Installing on a new site
+
+Plugins > Add New > Upload Plugin, choose the zip, then Activate. The site folder
+appears straight away.
+
+If the dashboard shows "the folder wp-content/dogwood-custom could not be
+created", the server does not let WordPress write there. Create the folder over
+SFTP and copy the contents of the plugin's `starter` folder into it.
+
+## Updating a site from version 1.0.0
+
+Version 1.0.0 kept the site's code inside the plugin, in `functions/` and `css/`.
+**Updating replaces the plugin folder, so that code is erased unless you move it
+first.** On every site that has any code in the plugin:
+
+1. Over SFTP, create the folder `wp-content/dogwood-custom/`.
+2. Copy the plugin's `functions` folder and `css` folder into it, so that you have
+   `wp-content/dogwood-custom/functions/custom-functions.php` and
+   `wp-content/dogwood-custom/css/custom.css`.
+3. Update the plugin to 2.0.0.
+4. Check the site.
+
+Between steps 2 and 3 nothing changes on the site: version 1.0.0 does not look in
+the new folder.
 
 ## Moving a site off the old theme (4.6.0 and earlier)
 
 Old sites keep their custom code in the child theme's `functions.php`, below the
 line "ADD YOUR CUSTOM CODES BELOW THIS LINE", and sometimes in `style.css`.
-Installing theme 5.0.0 replaces both files, so move the code first.
+Installing theme 5 replaces both files, so move the code first.
 
 Compare the site's `functions.php` with the stock 4.6.0 file. Anything that is not
 in the stock file is that site's code.
 
-1. Install Dogwood Utility but **do not activate it yet**.
-2. Copy the site's own PHP into `functions/custom-functions.php`. Do not copy the
-   stock theme functions (anything named `dogwood_...` that is also in the stock
-   file).
-3. Copy any site CSS from the theme's `style.css` (below the header comment) into
-   `css/custom.css`.
-4. Install theme 5.0.0.
-5. Activate Dogwood Utility straight away, then check the site.
+1. Install and activate Dogwood Utility. It creates `wp-content/dogwood-custom/`.
+2. In `wp-content/dogwood-custom/functions/`, rename `custom-functions.php` to
+   `_custom-functions.php`. The underscore keeps it switched off for now.
+3. Copy the site's own PHP into that file. Do not copy the stock theme functions
+   (anything named `dogwood_...` that is also in the stock file).
+4. Copy any site CSS from the theme's `style.css` (below the header comment) into
+   `wp-content/dogwood-custom/css/custom.css`.
+5. Install theme 5.
+6. Straight away, rename the file back to `custom-functions.php`, then check the
+   site.
 
-Why that order: if the plugin is active while the old theme still holds the same
-functions, PHP sees each function twice and stops with a fatal error. Doing steps
-4 and 5 back to back keeps the gap to a few seconds.
-
-## If something breaks
-
-A mistake in this plugin's code can take the site down, the same as a mistake in
-`functions.php` could. WordPress emails the site's admin address a recovery link.
-In recovery mode you can deactivate Dogwood Utility, which brings the site back
-with the custom code off. Over SFTP, the quick fix is to rename the file you just
-edited so it starts with an underscore.
+Why the underscore: while the old theme still holds the same functions, loading
+them a second time is an error. Doing steps 5 and 6 back to back keeps the gap to
+a few seconds.
 
 ## Updates
 
-There are none, on purpose. The header says `Update URI: false`, so WordPress
-never checks anywhere for a newer copy, and no update can overwrite a site's code.
-Each site's copy is edited on that site.
+The header says `Update URI: false`, so WordPress itself never looks anywhere for
+a newer copy. Updates reach a site only when Dogwood pushes them from this
+repository.
 
-The copy on GitHub is the blank starting point for new sites. In the repository's
-Settings, tick "Template repository" so nobody mistakes it for a live site's code.
-If you change the loader (`dogwood-utility.php`) there, existing sites keep the
-loader they have until someone replaces that one file by hand.
+Everything in this repository goes to every site. Nothing site-specific belongs
+here.
 
-## Never put these in this plugin
+A `.gitignore` entry would not protect a site's file. It only keeps a file out of
+GitHub. The update still replaces the whole plugin folder on the site, and a file
+that is not in the update is removed with it. That is why the site's code lives in
+a different folder.
 
-Passwords, API keys, tokens or licence keys. Anything in a plugin folder can end
+## Copying, moving and backing up a site
+
+`wp-content/dogwood-custom/` is part of the site, like `uploads`. A full backup or
+a full-site migration carries it. A tool that copies only plugins, themes and
+uploads leaves it behind: check that the folder arrived, or copy it over SFTP.
+
+Deleting the plugin from the Plugins screen leaves the folder where it is.
+
+## Never put these in the site folder or in this plugin
+
+Passwords, API keys, tokens or licence keys. Anything under `wp-content` can end
 up in a backup, a zip or a repository. Secrets go in `wp-config.php`.
