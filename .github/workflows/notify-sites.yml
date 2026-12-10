@@ -1,0 +1,239 @@
+# Tells every Dogwood site to pull the new Dogwood Utility plugin, through each
+# site's own Deployer for Git "Push-to-Deploy URL" for the plugin.
+#
+# WHEN IT RUNS
+#   - When a release becomes a full release. Marking a pre-release as the latest
+#     release counts, so this fires the moment you approve a version.
+#   - By hand: Actions > Notify sites of plugin release > Run workflow. Type part of a
+#     domain in the box to update just that site, or leave it empty for all.
+#
+# SETUP, ONCE
+#   Secret WP_PLUGIN_UPDATE_URLS  (Settings > Secrets and variables > Actions)
+#   Paste every site's Push-to-Deploy URL for the Dogwood Utility plugin into it,
+#   one per line, exactly as Deployer for Git shows it. These are not the theme's
+#   URLs: each site has a separate one for the plugin. A theme URL is refused.
+#
+#       # Client name (lines that start with # are notes and are ignored)
+#       https://www.example.com/wp-json/dfg/v1/package_update?secret=...&type=plugin&package=dogwood-utility
+#       https://clientsite.org/wp-json/dfg/v1/package_update?secret=...&type=plugin&package=dogwood-utility
+#
+#   GitHub never shows a secret again after you save it. Keep the master copy of
+#   this list somewhere private (never in this repository). To add or remove a
+#   site, edit the master copy and paste the whole list into the secret again.
+#
+#   One secret holds 48 KB, roughly 300 sites. If GitHub refuses to save it,
+#   put the rest of the list in a second secret named WP_PLUGIN_UPDATE_URLS_2
+#   (and a third, WP_PLUGIN_UPDATE_URLS_3). Nothing else needs to change.
+
+name: Notify sites of plugin release
+
+on:
+  release:
+    types: [released]
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Only sites whose domain contains this text (leave empty for all sites)"
+        required: false
+        default: ""
+
+env:
+  # "true" prints each site's domain in the run log, so you can see which site
+  # failed. The log of a public repository is public. "false" prints the line
+  # number in the secret instead. Keys are never printed either way.
+  SHOW_SITE_NAMES: "true"
+  # How many sites are updated at the same time.
+  PARALLEL: "4"
+  # How long to wait for one site, in seconds, before counting it as failed.
+  MAX_SECONDS: "120"
+
+permissions: {}
+
+concurrency:
+  group: notify-plugin-sites
+  cancel-in-progress: false
+
+jobs:
+  notify:
+    name: Update every site
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Call each site's Push-to-Deploy URL
+        env:
+          URLS_1: ${{ secrets.WP_PLUGIN_UPDATE_URLS }}
+          URLS_2: ${{ secrets.WP_PLUGIN_UPDATE_URLS_2 }}
+          URLS_3: ${{ secrets.WP_PLUGIN_UPDATE_URLS_3 }}
+          ONLY: ${{ inputs.only }}
+        run: |
+          if [ -z "${URLS_1:-}" ]; then
+            echo "::error::The WP_PLUGIN_UPDATE_URLS secret is missing or empty. Add it under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+
+          work="$(mktemp -d)"
+          count=0
+          duplicates=0
+          bad=()
+          declare -A seen
+          looks_right='^https://[^/?#[:space:]]+[/?][^[:space:]]*$'
+
+          # Reads one secret. Each usable line becomes a numbered job in $work.
+          # Nothing from a line is ever printed except, optionally, its domain.
+          read_list() {
+            local name="$1" value="$2" number=0 line url host
+            while IFS= read -r line || [ -n "${line}" ]; do
+              number=$((number + 1))
+              url="$(printf '%s' "${line}" | tr -d '\r' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
+              case "${url}" in
+                '' | '#'*) continue ;;
+              esac
+
+              if [[ ! "${url}" =~ ${looks_right} ]]; then
+                bad+=("line ${number} of ${name}: not a full https:// Push-to-Deploy URL")
+                continue
+              fi
+              if [[ "${url}" == *"type=theme"* ]]; then
+                bad+=("line ${number} of ${name}: this is a theme URL. Use the site's Push-to-Deploy URL for the Dogwood Utility plugin")
+                continue
+              fi
+              if [ -n "${seen[${url}]:-}" ]; then
+                duplicates=$((duplicates + 1))
+                continue
+              fi
+              seen[${url}]=1
+
+              # Domain only: no path, no key, no login.
+              host="${url#https://}"
+              host="${host%%[/?#]*}"
+              host="${host##*@}"
+
+              if [ -n "${ONLY:-}" ] && [[ "${host}" != *"${ONLY}"* ]]; then
+                continue
+              fi
+
+              count=$((count + 1))
+              printf '%s' "${url}" > "${work}/${count}.url"
+              if [ "${SHOW_SITE_NAMES}" = "true" ]; then
+                printf '%s' "${host}" > "${work}/${count}.label"
+              else
+                printf '%s' "line ${number} of ${name}" > "${work}/${count}.label"
+              fi
+            done <<< "${value}"
+          }
+
+          read_list "WP_PLUGIN_UPDATE_URLS" "${URLS_1}"
+          if [ -n "${URLS_2:-}" ]; then read_list "WP_PLUGIN_UPDATE_URLS_2" "${URLS_2}"; fi
+          if [ -n "${URLS_3:-}" ]; then read_list "WP_PLUGIN_UPDATE_URLS_3" "${URLS_3}"; fi
+
+          # One request. Sets $code (the site's answer) and $rc (0 when it answered).
+          call() {
+            code="$(curl --silent --location --globoff \
+              --proto '=https' --proto-redir '=https' \
+              --connect-timeout 15 --max-time "${MAX_SECONDS}" \
+              --output /dev/null --write-out '%{http_code}' \
+              "$1" 2>/dev/null)" && rc=0 || rc=$?
+          }
+
+          # Updates one site and writes "ok" or the reason to $work/N.result.
+          update_site() {
+            local id="$1" url label code rc reason
+            url="$(cat "${work}/${id}.url")"
+            label="$(cat "${work}/${id}.label")"
+
+            call "${url}"
+            # One more try for a hiccup (no connection, server busy). Never after
+            # a timeout: the site may still be installing the first request.
+            if [ "${rc}" != "28" ] && { [ "${rc}" != "0" ] || [[ "${code}" =~ ^(429|5[0-9][0-9])$ ]]; }; then
+              sleep 5
+              call "${url}"
+            fi
+
+            if [ "${rc}" = "0" ] && [[ "${code}" =~ ^2[0-9][0-9]$ ]]; then
+              echo "OK      ${label}"
+              echo "ok" > "${work}/${id}.result"
+              return 0
+            fi
+
+            case "${rc}:${code}" in
+              0:401 | 0:403) reason="the site refused the key (HTTP ${code})" ;;
+              0:404)         reason="address not found (HTTP 404): is Deployer for Git active there?" ;;
+              0:*)           reason="the site answered HTTP ${code}" ;;
+              28:*)          reason="no answer within ${MAX_SECONDS} seconds (it may still have updated: check Deployer for Git > Logs on the site)" ;;
+              6:*)           reason="domain not found" ;;
+              7:*)           reason="could not connect" ;;
+              35:* | 60:*)   reason="SSL certificate problem" ;;
+              1:*)           reason="redirected to an address that is not https" ;;
+              *)             reason="connection problem (curl error ${rc})" ;;
+            esac
+            echo "FAILED  ${label}: ${reason}"
+            echo "${label}: ${reason}" > "${work}/${id}.result"
+          }
+
+          if [ "${count}" -gt 0 ]; then
+            echo "Sites to update: ${count} (${PARALLEL} at a time)."
+          fi
+          running=0
+          for id in $(seq 1 "${count}"); do
+            update_site "${id}" &
+            running=$((running + 1))
+            if [ "${running}" -ge "${PARALLEL}" ]; then
+              wait -n || true
+              running=$((running - 1))
+            fi
+          done
+          wait
+
+          ok=0
+          failed=()
+          for id in $(seq 1 "${count}"); do
+            result="$(cat "${work}/${id}.result" 2>/dev/null || echo "$(cat "${work}/${id}.label"): no result recorded")"
+            if [ "${result}" = "ok" ]; then
+              ok=$((ok + 1))
+            else
+              failed+=("${result}")
+            fi
+          done
+          rm -rf "${work}"
+
+          {
+            echo "### Notify sites of plugin release"
+            echo ""
+            echo "${ok} of ${count} sites accepted the update."
+            if [ -n "${ONLY:-}" ]; then
+              echo ""
+              echo "Only sites whose domain contains \`${ONLY}\` were called."
+            fi
+            if [ "${duplicates}" -gt 0 ]; then
+              echo ""
+              echo "Repeated lines skipped: ${duplicates}."
+            fi
+            if [ "${#failed[@]}" -gt 0 ]; then
+              echo ""
+              echo "**Failed:**"
+              echo ""
+              for item in "${failed[@]}"; do echo "- ${item}"; done
+            fi
+            if [ "${#bad[@]}" -gt 0 ]; then
+              echo ""
+              echo "**Lines in the secret that could not be used:**"
+              echo ""
+              for item in "${bad[@]}"; do echo "- ${item}"; done
+            fi
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+          for item in "${bad[@]}"; do echo "UNUSABLE  ${item}"; done
+
+          if [ "${count}" -eq 0 ] && [ "${#bad[@]}" -eq 0 ]; then
+            if [ -n "${ONLY:-}" ]; then
+              echo "::error::No site in the list has a domain containing '${ONLY}'."
+            else
+              echo "::error::The WP_PLUGIN_UPDATE_URLS secret has no site addresses in it."
+            fi
+            exit 1
+          fi
+          if [ "${#failed[@]}" -gt 0 ] || [ "${#bad[@]}" -gt 0 ]; then
+            echo "::error::Sites that failed: ${#failed[@]}. Lines in the secret that could not be used: ${#bad[@]}. Details are on this run's Summary page."
+            exit 1
+          fi
+          echo "All ${count} sites accepted the update."

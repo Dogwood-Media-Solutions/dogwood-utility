@@ -3,7 +3,7 @@
  * Plugin Name:       Dogwood Utility
  * Plugin URI:        https://dogwd.com
  * Description:       Loads this website's own functions and styles from wp-content/dogwood-custom, a folder that updates never touch. Maintained by Dogwood Media Solutions. Developers: add PHP in "wp-content/dogwood-custom/functions" and CSS in "wp-content/dogwood-custom/css/custom.css". Do not edit this plugin or the theme.
- * Version:           2.2.0
+ * Version:           2.3.0
  * Requires at least: 5.8
  * Requires PHP:      7.4
  * Author:            Dogwood Media Solutions
@@ -36,7 +36,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'DOGWOOD_UTILITY_VERSION', '2.2.0' );
+define( 'DOGWOOD_UTILITY_VERSION', '2.3.0' );
 define( 'DOGWOOD_UTILITY_DIR', plugin_dir_path( __FILE__ ) );
 define( 'DOGWOOD_UTILITY_PAUSE_OPTION', 'dogwood_utility_paused' );
 define( 'DOGWOOD_UTILITY_STRIKES_OPTION', 'dogwood_utility_strikes' );

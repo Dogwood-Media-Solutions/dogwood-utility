@@ -180,9 +180,42 @@ a different folder.
    the `Version:` line in the header at the top, and the
    `DOGWOOD_UTILITY_VERSION` line a little further down.
 3. In `changelog.txt`, add a new entry at the top, above the last one, in the
-   same shape: `[2.0.1] - (MM/DD/YYYY)`, then what was Added, Changed, Fixed or
+   same shape: `[2.0.2] - (MM/DD/YYYY)`, then what was Added, Changed, Fixed or
    Removed.
-4. Commit and push.
+4. Commit and push to `main`.
+5. GitHub checks the PHP, the two version lines and the changelog. If anything is
+   wrong the run goes red on the Actions tab and says what to fix. If all is
+   well it makes a **pre-release**. No site has been told yet.
+6. Test on a staging site.
+7. On GitHub, open the release, choose Edit, untick "Set as a pre-release", tick
+   "Set as the latest release" and save. GitHub then tells every site in the
+   list to pull the plugin.
+
+A push that does not change the version is checked the same way and releases
+nothing.
+
+Sites install whatever is on `main` at the moment they are told, not the zip on
+the release. Between steps 5 and 7, do not push unfinished work to `main`. The
+zip on each release is for installing the plugin on a new site.
+
+### One-time setup for the site list
+
+Each site has its own Push-to-Deploy URL for this plugin in Deployer for Git. It
+is not the same URL as the theme's.
+
+1. In this repository on GitHub: Settings > Secrets and variables > Actions >
+   New repository secret.
+2. Name it `WP_PLUGIN_UPDATE_URLS`.
+3. Paste every site's Push-to-Deploy URL for Dogwood Utility, one per line. A
+   line that starts with `#` is a note and is ignored.
+
+GitHub never shows a secret again, so keep the master list somewhere private,
+never in this repository. To add a site, add it to the master list and paste the
+whole list into the secret again. To send the plugin to one site only: Actions >
+Notify sites of plugin release > Run workflow, and type part of its domain.
+
+The files that do all this are in the `.github` folder. Each one explains itself
+in the comments at its top.
 
 ## Copying, moving and backing up a site
 

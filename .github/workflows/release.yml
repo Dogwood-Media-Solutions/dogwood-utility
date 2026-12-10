@@ -1,0 +1,106 @@
+# Checks the plugin and makes a release.
+#
+# Runs on every push to main. Every push gets its PHP checked. A release is only
+# made when the version in dogwood-utility.php is one that has not been released
+# yet, so day-to-day commits ship nothing.
+#
+# A release is stopped, with the reason, when:
+#   - a PHP file has a syntax error
+#   - the two version lines in dogwood-utility.php do not match
+#   - changelog.txt has no entry for the version
+#   - a file the plugin needs is missing from the repository
+#
+# REQUIRE_APPROVAL below decides what happens to a new release:
+#   "true"   It is published as a PRE-RELEASE and no site is told. Test it on a
+#            staging site, then on GitHub open the release, choose Edit, untick
+#            "Set as a pre-release", tick "Set as the latest release" and save.
+#            That starts "Notify sites of plugin release", which tells every site
+#            to pull the plugin.
+#   "false"  It is published as a full release straight away. GitHub does not
+#            start the notify workflow for a release made by another workflow,
+#            so start it by hand: Actions > Notify sites of plugin release >
+#            Run workflow.
+#
+# Sites install whatever is on the main branch at the moment they are told, not
+# the zip attached to the release. Do not push unfinished work to main between
+# making a release and approving it. The zip is for installing on a new site.
+
+name: Release plugin
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  REQUIRE_APPROVAL: "true"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: PHP ${{ matrix.php }} syntax check
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ["7.4", "8.4", "8.6"]
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          tools: none
+
+      - name: Check every PHP file for syntax errors
+        run: find . -name '*.php' -not -path './.git/*' -print0 | xargs -0 -n1 php -l
+
+  release:
+    name: Check versions and publish
+    needs: check
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check the version and changelog, build the zip
+        id: build
+        run: bash .github/scripts/build-release.sh
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.build.outputs.version }}
+        run: |
+          if gh release view "v${VERSION}" >/dev/null 2>&1; then
+            echo "::notice::v${VERSION} is already released. Nothing published. Raise the version in dogwood-utility.php (both places) to make a new release."
+            exit 0
+          fi
+
+          FLAGS=()
+          if [ "${REQUIRE_APPROVAL}" = "true" ]; then
+            FLAGS+=(--prerelease)
+          fi
+
+          gh release create "v${VERSION}" \
+            "dist/dogwood-utility.zip" \
+            --target "${GITHUB_SHA}" \
+            --title "Dogwood Utility ${VERSION}" \
+            --notes-file dist/notes.md \
+            "${FLAGS[@]}"
+
+          if [ "${REQUIRE_APPROVAL}" = "true" ]; then
+            echo "::notice::v${VERSION} is published as a pre-release. No site has been told. Mark it as the latest release to send it out."
+          else
+            echo "::notice::v${VERSION} is published. Run 'Notify sites of plugin release' to send it to the sites."
+          fi
