@@ -8,7 +8,7 @@
 #     domain in the box to update just that site, or leave it empty for all.
 #
 # SETUP, ONCE
-#   Secret WP_PLUGIN_UPDATE_URLS  (Settings > Secrets and variables > Actions)
+#   Secret WP_PLUGIN_UPDATE_URLS  (Settings > Environments > production > Environment secrets)
 #   Paste every site's Push-to-Deploy URL for the Dogwood Utility plugin into it,
 #   one per line, exactly as Deployer for Git shows it. These are not the theme's
 #   URLs: each site has a separate one for the plugin. A theme URL is refused.
@@ -57,6 +57,7 @@ jobs:
   notify:
     name: Update every site
     runs-on: ubuntu-latest
+    environment: production
     timeout-minutes: 180
     steps:
       - name: Call each site's Push-to-Deploy URL

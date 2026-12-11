@@ -8,7 +8,7 @@ Those two things live in two different places:
 
 | What | Where | Changes when |
 |---|---|---|
-| The plugin (the same everywhere) | `wp-content/plugins/dogwood-utility/` | Dogwood pushes an update |
+| The plugin (the same everywhere) | `wp-content/plugins/dogwood-utility/` | Dogwood releases an update |
 | This site's code (this site only) | `wp-content/dogwood-custom/` | A developer edits it on this site |
 
 An update replaces the whole plugin folder. It never touches `dogwood-custom`,
@@ -162,8 +162,8 @@ a few seconds.
 ## Updates
 
 The header says `Update URI: false`, so WordPress itself never looks anywhere for
-a newer copy. Updates reach a site only when Dogwood pushes them from this
-repository.
+a newer copy. Updates reach a site only when Dogwood releases them from the
+`production` branch of this repository.
 
 Everything in this repository goes to every site. Nothing site-specific belongs
 here.
@@ -173,46 +173,79 @@ GitHub. The update still replaces the whole plugin folder on the site, and a fil
 that is not in the update is removed with it. That is why the site's code lives in
 a different folder.
 
+## Branches
+
+| Branch | What it is |
+|---|---|
+| `main` | Day-to-day work. Pushing here never reaches a site. |
+| `production` | What every site installs. It changes only through an approved pull request from `main`. |
+
+`production` is locked by a ruleset: no direct pushes, no force pushes, no
+deleting it. A pull request into it needs one approval from a code owner and
+green PHP checks before it can be merged. Release tags (`v*`) are locked too, so
+a release cannot be moved to different code after it is made.
+
 ## Releasing a new version of the plugin
 
-1. Make the change.
+1. Make the change on `main` (or on a branch merged into `main`).
 2. In `dogwood-utility.php`, change the version in both places so they match:
    the `Version:` line in the header at the top, and the
    `DOGWOOD_UTILITY_VERSION` line a little further down.
 3. In `changelog.txt`, add a new entry at the top, above the last one, in the
    same shape: `[2.0.2] - (MM/DD/YYYY)`, then what was Added, Changed, Fixed or
    Removed.
-4. Commit and push to `main`.
-5. GitHub checks the PHP, the two version lines and the changelog. If anything is
-   wrong the run goes red on the Actions tab and says what to fix. If all is
-   well it makes a **pre-release**. No site has been told yet.
-6. Test on a staging site.
-7. On GitHub, open the release, choose Edit, untick "Set as a pre-release", tick
+4. Commit and push to `main`. Nothing is released and no site is told.
+5. On GitHub, open a pull request with base `production` and compare `main`.
+   GitHub checks the PHP on the pull request. A second person approves it.
+6. Merge the pull request. GitHub checks the PHP, the two version lines and the
+   changelog. If anything is wrong the run goes red on the Actions tab and says
+   what to fix. If all is well it makes a **pre-release**. No site has been told
+   yet.
+7. Test on a staging site.
+8. On GitHub, open the release, choose Edit, untick "Set as a pre-release", tick
    "Set as the latest release" and save. GitHub then tells every site in the
    list to pull the plugin.
 
-A push that does not change the version is checked the same way and releases
+A merge that does not change the version is checked the same way and releases
 nothing.
 
-Sites install whatever is on `main` at the moment they are told, not the zip on
-the release. Between steps 5 and 7, do not push unfinished work to `main`. The
-zip on each release is for installing the plugin on a new site.
+Sites install whatever is on `production` at the moment they are told, not the
+zip on the release. Between steps 6 and 8, do not merge anything else into
+`production`. The zip on each release is for installing the plugin on a new site.
 
-### One-time setup for the site list
+### One-time setup for each site
+
+In the site's dashboard: Deployer for Git > the Dogwood Utility package > Edit.
+Set **Branch** to `production` and save. A site still set to `main` will install
+unreleased work the next time it is told to update.
 
 Each site has its own Push-to-Deploy URL for this plugin in Deployer for Git. It
 is not the same URL as the theme's.
 
-1. In this repository on GitHub: Settings > Secrets and variables > Actions >
-   New repository secret.
+### One-time setup for the site list
+
+1. In this repository on GitHub: Settings > Environments > `production` >
+   Environment secrets > Add environment secret.
 2. Name it `WP_PLUGIN_UPDATE_URLS`.
 3. Paste every site's Push-to-Deploy URL for Dogwood Utility, one per line. A
    line that starts with `#` is a note and is ignored.
 
+The secret lives in the `production` environment, not with the repository's
+other secrets. Only runs from the `production` branch or a `v*` release tag can
+read it (Settings > Environments > `production` > Deployment branches and tags).
+Do not add a copy under Settings > Secrets and variables > Actions: any workflow
+on any branch could read that one.
+
 GitHub never shows a secret again, so keep the master list somewhere private,
 never in this repository. To add a site, add it to the master list and paste the
 whole list into the secret again. To send the plugin to one site only: Actions >
-Notify sites of plugin release > Run workflow, and type part of its domain.
+Notify sites of plugin release > Run workflow, set "Use workflow from" to
+`production`, and type part of its domain. A run started from `main` is blocked
+before it can read the site list.
+
+Every push to a site goes through the workflow. Do not add a webhook under
+Settings > Webhooks for Deployer for Git: its URL would be visible to every
+repository admin and would skip the release step.
 
 The files that do all this are in the `.github` folder. Each one explains itself
 in the comments at its top.
