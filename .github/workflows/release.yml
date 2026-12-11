@@ -1,6 +1,6 @@
 # Checks the plugin and makes a release.
 #
-# Runs on every push to main. Every push gets its PHP checked. A release is only
+# Runs on every push to production. Every push gets its PHP checked. A release is only
 # made when the version in dogwood-utility.php is one that has not been released
 # yet, so day-to-day commits ship nothing.
 #
@@ -21,15 +21,15 @@
 #            so start it by hand: Actions > Notify sites of plugin release >
 #            Run workflow.
 #
-# Sites install whatever is on the main branch at the moment they are told, not
-# the zip attached to the release. Do not push unfinished work to main between
+# Sites install whatever is on the production branch at the moment they are told, not
+# the zip attached to the release. Do not merge unfinished work to production between
 # making a release and approving it. The zip is for installing on a new site.
 
 name: Release plugin
 
 on:
   push:
-    branches: [main]
+    branches: [production]
   pull_request:
   workflow_dispatch:
 
@@ -66,7 +66,7 @@ jobs:
   release:
     name: Check versions and publish
     needs: check
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/production'
     runs-on: ubuntu-latest
     permissions:
       contents: write
